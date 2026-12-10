@@ -10,7 +10,7 @@ describe('a suíte reprova um provedor com violação deliberada', () => {
   for (const nome of Object.keys(VIOLACOES) as Violacao[]) {
     const { reprovados, executar } = testesDaViolacao(nome);
     it(`${nome}: ${reprovados.join(', ')} reprovado`, async () => {
-      const resultados = await executarContraServidorDeExemplo({
+      const { resultados } = await executarContraServidorDeExemplo({
         violacoes: [nome],
         somente: executar,
       });

@@ -13,10 +13,9 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { ambienteValido, gerarAmbiente, opcoesDaLinhaDeComando } from '../ambiente-local/gerar.ts';
-import type { DocumentoDoRegistro } from '../comum/registro.ts';
 import { lerConfiguracao } from '../servidor-de-exemplo/configuracao.ts';
 import { iniciarServidor } from '../servidor-de-exemplo/servidor.ts';
-import { lerArquivo, lerConfiguracaoDaSuite } from './configuracao.ts';
+import { lerConfiguracaoDaSuite } from './configuracao.ts';
 import { Contexto } from './contexto.ts';
 import { executarSuite, linhaDeProgresso, relatorioJson, resumoDaExecucao } from './executor.ts';
 import { lerPerfil, type PerfilDaSuite } from './perfis.ts';
@@ -83,14 +82,16 @@ export async function executarContraServidorDeExemplo(
     somente?: string[];
     aoTerminar?: (r: Resultado) => void;
   } = {},
-): Promise<Resultado[]> {
+): Promise<{ escoposDoProvedor: string[]; resultados: Resultado[] }> {
   return comServidorDeExemplo(
-    (ctx) =>
-      executarSuite(ctx, {
+    async (ctx) => ({
+      escoposDoProvedor: [...ctx.provedor.provider!.scopes_supported],
+      resultados: await executarSuite(ctx, {
         ...(o.perfil ? { perfil: o.perfil } : {}),
         ...(o.somente ? { somente: o.somente } : {}),
         ...(o.aoTerminar ? { aoTerminar: o.aoTerminar } : {}),
       }),
+    }),
     o.violacoes ?? [],
     o.ambiente,
   );
@@ -112,7 +113,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log('Suíte de conformidade do Open Labs Brasil 0.2.2 contra o servidor de exemplo local');
   if (values.violacao?.length) console.log(`Modo de violações: ${values.violacao.join(', ')}`);
   const inicio = Date.now();
-  const resultados = await executarContraServidorDeExemplo({
+  const { escoposDoProvedor, resultados } = await executarContraServidorDeExemplo({
     perfil: lerPerfil(values.perfil),
     ...(values.ambiente ? { ambiente: resolve(values.ambiente) } : {}),
     ...(values.violacao ? { violacoes: values.violacao } : {}),
@@ -122,19 +123,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(resumoDaExecucao(resultados));
   console.log(`\nDuração: ${Math.round((Date.now() - inicio) / 1000)} s`);
   if (destinoDoRelatorio) {
-    const cfg = lerConfiguracaoDaSuite(
-      join(values.ambiente ? resolve(values.ambiente) : PASTA_DO_AMBIENTE, 'suite.config.json'),
-    );
-    const registro = JSON.parse(
-      lerArquivo(cfg, cfg.registro.documento).toString('utf8'),
-    ) as DocumentoDoRegistro;
     mkdirSync(dirname(destinoDoRelatorio), { recursive: true });
     writeFileSync(
       destinoDoRelatorio,
       relatorioJson(resultados, {
-        escopos_do_provedor: registro.participants.find(
-          (p) => p.participant_id === cfg.provedor.participant_id,
-        )?.provider?.scopes_supported,
+        escopos_do_provedor: escoposDoProvedor,
         perfil: lerPerfil(values.perfil),
         provedor: 'servidor de exemplo local',
         recorte_parcial: parcial,
