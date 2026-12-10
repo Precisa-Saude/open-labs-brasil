@@ -27,6 +27,8 @@ pnpm test                 # testes, inclusive os negativos (uma violação de ca
 
 `pnpm conformidade:local` termina com código 0 só quando nenhum requisito é reprovado, e grava o relatório em `relatorios/conformidade-servidor-de-exemplo.json`.
 
+Para um laboratório que vai começar com resultados, o [roteiro do piloto](roteiro-do-piloto.md#experimentar-o-recorte-de-resultados) traz os comandos para gerar um registro com `--escopos-do-provedor` e executar a suíte com `--perfil resultados`. O relatório desse perfil cobre uma parte dos requisitos. Os testes omitidos e o motivo estão no roteiro.
+
 Outros comandos:
 
 | Comando | O que faz |
@@ -222,6 +224,8 @@ Primeiro os testes comuns, depois os que publicam candidatos do registro, depois
 
 ## Demonstração com um aplicativo de verdade
 
+Para experimentar a conexão pelo navegador com o aplicativo de exemplo deste repositório, siga o [guia do aplicativo](guia-do-aplicativo.md).
+
 `pnpm servidor` sozinho não atende aplicativo nenhum: o servidor busca o `jwks_uri` dos receptores e o registro na hospedagem, que só sobe junto com a suíte ou a jornada. `pnpm demonstracao` sobe os dois juntos, para que o backend de um aplicativo real (por exemplo, um que use o pacote `@precisa-saude/fhir-lab-access`) se conecte ao laboratório simulado como o receptor F.
 
 ```sh
@@ -234,13 +238,25 @@ pnpm demonstracao --nome "Nome do aplicativo" \
 | `--nome` | `Aplicativo de demonstração` | Nome do receptor F no registro, que a tela de consentimento mostra. Se mudar, o ambiente local é gerado de novo |
 | `--retorno-para` | `http://localhost:3000/api/lab-access/retorno` | Endereço do backend do aplicativo |
 
-O `redirect_uri` do receptor F precisa ser `https`, e um backend local costuma rodar em `http`. Por isso o retorno registrado é uma página da hospedagem, `https://localhost:9443/demonstracao/retorno`, que responde 303 para `--retorno-para` com a consulta (`code`, `state`, `iss`) sem alteração. É o papel da página de retorno de um aplicativo publicado, que entrega a resposta ao próprio backend. O código continua passando só pelo navegador do paciente. O backend monta a URL de retorno com o `redirect_uri` registrado e a consulta que recebeu, porque o cliente confere que a resposta chegou no `redirect_uri` da jornada: o `@precisa-saude/fhir-lab-access` 3.3.0 recusa a resposta com `AuthorizationResponseError` quando recebe a URL do backend.
+O `redirect_uri` do receptor F precisa ser `https`, e um backend local costuma rodar em `http`. Por isso o retorno registrado é `https://localhost:9443/demonstracao/retorno`. A hospedagem devolve uma página HTML que abre `--retorno-para` no navegador, preservando a consulta (`code`, `state`, `iss`). Assim o envio do formulário do laboratório termina no endereço HTTPS registrado. O backend do aplicativo recebe os parâmetros pela navegação seguinte.
+
+Se o cliente OAuth valida a URL de retorno, o backend monta essa URL com o `redirect_uri` registrado e a consulta recebida. O `@precisa-saude/fhir-lab-access` 3.3.0 recusa a resposta com `AuthorizationResponseError` quando recebe a URL HTTP do backend no lugar do retorno registrado.
 
 O aplicativo lê tudo de `ambiente-local/gerado/demonstracao.json`: `client_id`, chave de assinatura (JWK privado), certificado e chave TLS do cliente, AC de teste, endereços do registro e da assinatura, chaves iniciais do registro e o `participant_id` do laboratório. O arquivo também lista os pacientes de teste. Para a conferência do titular dar certo, o CPF do usuário no aplicativo precisa ser o do paciente que entra na página do laboratório (Ana, 529.982.247-25); com o Bruno, dá `PATIENT_MISMATCH`.
 
 O navegador precisa confiar na AC de teste (`ambiente-local/gerado/pki/ca.crt`) para abrir as páginas do laboratório sem aviso. Tudo aqui é só para uso local.
 
 `ambiente-local/demonstracao.test.ts` confere o caminho inteiro com o receptor mínimo, que lê só `demonstracao.json`: registro por HTTPS e V1 a V14, autenticação do cliente com o `jwks_uri` na hospedagem, login e aprovação na página do laboratório, a página de retorno repassando a consulta intacta, troca do código e leitura dos laudos.
+
+### Quando a demonstração não conecta
+
+| Sintoma | O que conferir |
+| --- | --- |
+| A inicialização termina com `EADDRINUSE` | O servidor, a demonstração, a jornada e a suíte local usam as mesmas portas (8443, 8444, 8445 e 9443). Encerre com Ctrl-C a execução anterior antes de trocar de comando. |
+| O backend não consegue buscar o registro ou autenticar o cliente | Use `pnpm demonstracao` e mantenha esse terminal aberto. `pnpm servidor` sozinho não publica o registro nem as chaves públicas do aplicativo. |
+| O navegador exibe um aviso de certificado no login | Confira se abriu o endereço `https://localhost` da demonstração. No perfil do navegador usado para os testes, configure a confiança na AC indicada pelo comando. Se o ambiente foi gerado de novo, o certificado da AC anterior já não serve. |
+| A aprovação funciona, mas o navegador volta a uma página inacessível | Confira o destino impresso em `Retorno:`. O backend precisa estar escutando nesse endereço. `--retorno-para` configura o encaminhamento local; no pedido de autorização continua valendo o `redirect_uri` HTTPS do registro. |
+| O aplicativo informa `PATIENT_MISMATCH` | Confira se o usuário sintético do aplicativo corresponde ao paciente que entrou na página do laboratório. Comece uma nova conexão com o mesmo titular nos dois lados. |
 
 ## Receptor mínimo e jornada de ponta a ponta
 

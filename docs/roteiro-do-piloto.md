@@ -35,6 +35,33 @@ Um provedor declara no registro os escopos que implementa (`scopes_supported`), 
 | Leitura FHIR R4 de `DiagnosticReport`, `Observation`, `Patient/{id}` e `Consent`, e o `/metadata` | Capítulo 5, seções 5.5.1 e 5.5.6 a 5.5.8 |
 | Terminação mTLS que confere o certificado do aplicativo contra o registro, e a leitura periódica do registro | Capítulo 7, seção 7.5, e [capítulo 8](../especificacao/08-registro-de-participantes.md) |
 
+### Experimentar o recorte de resultados
+
+Para experimentar só na máquina local, gere um ambiente separado, dentro da pasta `relatorios/` que o Git ignora. Este exemplo usa exclusivamente o servidor sintético. Os escopos do provedor são configuráveis pela linha de comando; os receptores de teste continuam habilitados para todos os escopos, para permitir casos negativos.
+
+```sh
+node ambiente-local/gerar.ts --saida relatorios/ambiente-piloto-resultados \
+  --escopos-do-provedor consent.manage,results.read,consent.read \
+  --porta-publica 18443 --porta-mtls 18444 \
+  --porta-controle 18445 --porta-hospedagem 19443
+node suite-de-conformidade/local.ts --ambiente relatorios/ambiente-piloto-resultados \
+  --perfil resultados --relatorio relatorios/piloto-resultados.json
+```
+
+Se a pasta já existir, use `--forcar` no gerador para substituir apenas esse ambiente de teste. Com `--ambiente`, a execução recusa uma pasta ausente, incompleta ou cujo registro expire em até um dia; ela não regenera arquivos nem troca portas ou escopos. Repita o comando do gerador com as opções desejadas. Não versione as chaves geradas. As portas acima permitem rodar este recorte sem disputar as portas padrão; outra execução nessas mesmas portas ainda conflita.
+
+O perfil `resultados` executa 62 verificações: SEG-001, SEG-002, SEG-008; AUT-001 a AUT-007, AUT-012 a AUT-015, AUT-017, AUT-018, AUT-020, AUT-024 a AUT-027; CNS-001 a CNS-026; API-005, API-011; RES-001 a RES-009; ERR-001, ERR-004, ERR-006 e ERR-007. Os pedidos padrão de consentimento e PAR usam os escopos de paciente declarados pelo provedor. Pedidos negativos explícitos continuam pedindo escopos inválidos ou não suportados.
+
+Esse comando foi executado contra o servidor de exemplo com **somente os três escopos declarados**: 59 aprovados, nenhum reprovado e 3 não verificáveis automaticamente (AUT-024, CNS-008 e CNS-023). Isso comprova a execução desse recorte com os dados sintéticos, não a conformidade de um laboratório real.
+
+O recorte não cobre todos os requisitos aplicáveis a resultados. Os testes REG ficaram fora porque usam `catalog.read` para observar a aceitação de candidatos ao registro. Outros testes de SEG, AUT, API e ERR também usam catálogo, unidades, agenda ou agendamento como controles positivos. API-008, por exemplo, tenta criar um agendamento; API-009 exige todos os tipos de recursos no CapabilityStatement. Omiti-los não os torna aprovados ou dispensados pela especificação. Confira registro, vinculação do token ao certificado, erros e regras comuns da API separadamente antes de considerar o provedor pronto.
+
+`ERR-001` e `ERR-004` inspecionam o histórico produzido pelos demais testes. Use o perfil inteiro para reproduzir essa evidência; rodar esses dois sozinhos não provoca os erros necessários. A opção `--somente` restringe o perfil e recusa identificadores desconhecidos ou fora dele.
+
+Para um laboratório externo, siga os passos 3 a 5 abaixo, com outra pasta e endereços alcançáveis. O relatório identifica o perfil, os escopos do registro e que a execução é um recorte parcial. `--perfil resultados` apenas seleciona testes: não configura os escopos do provedor. Sem `--perfil`, a suíte mantém a execução completa, inclusive quando o registro anuncia apenas parte dos escopos.
+
+No executor local, `--perfil resultados` ou `--somente` sem `--relatorio` grava em `relatorios/conformidade-servidor-de-exemplo-parcial.json`. Uma execução parcial não pode sobrescrever `relatorios/conformidade-servidor-de-exemplo.json`, que alimenta a cobertura.
+
 ## Antes de começar
 
 Quatro perguntas decidem o custo. Vale responder antes de escrever código, e a resposta ajuda a especificação mesmo quando é "não".
@@ -54,34 +81,40 @@ Quatro perguntas decidem o custo. Vale responder antes de escrever código, e a 
    pnpm jornada
    ```
 
-   O primeiro comando termina com 128 requisitos aprovados e 4 que pedem conferência humana. O segundo mostra a jornada do paciente passo a passo.
+   `pnpm install` instala as dependências. `pnpm conformidade:local` termina com 128 requisitos aprovados e 4 que pedem conferência humana. `pnpm jornada` mostra a jornada do paciente passo a passo. Esses comandos usam o ambiente sintético completo e as portas padrão.
 
 2. **Avise que vai testar**, pelo contato acima, dizendo quais escopos pretende implementar.
 
-3. **Gere o registro de teste** com os endereços da sua homologação:
+3. **Gere o registro de teste para homologação de resultados.** Substitua os nomes `.example` por DNS reais: o provedor precisa alcançar a hospedagem dos JWKS e do registro, e a suíte precisa alcançar o provedor. `localhost` não atende um laboratório externo.
 
    ```sh
-   node ambiente-local/gerar.ts --forcar --host hml.laboratorio.example \
-     --porta-publica 443 --porta-mtls 8444
+   node ambiente-local/gerar.ts --saida relatorios/ambiente-homologacao-resultados \
+     --host hml.laboratorio.example --host-hospedagem suite.hml.example \
+     --endereco-de-escuta 0.0.0.0 \
+     --porta-publica 443 --porta-mtls 18444 --porta-hospedagem 19443 \
+     --escopos-do-provedor consent.manage,results.read,consent.read
    ```
 
-   O comando grava em `ambiente-local/gerado/` o registro assinado, as chaves iniciais em que o seu provedor precisa confiar, os clientes de teste com chaves e certificados, e um `suite.config.json`.
+   O comando grava em `relatorios/ambiente-homologacao-resultados/` o registro assinado, as chaves iniciais, os clientes de teste e `suite.config.json`. Para refazer essa pasta, repita as mesmas opções com `--forcar`. Para um provedor completo, omita `--escopos-do-provedor` na geração e `--perfil resultados` na execução do passo 5.
 
-4. **Prepare a homologação**: os pacientes de teste (um com CPF, outro com CPF diferente, um sem CPF) e, se puder, a interface de controle de teste. A lista completa está em [servidor-e-suite.md](servidor-e-suite.md), seção "Como um laboratório aponta a suíte para o próprio provedor". Troque em `suite.config.json` os pacientes e os laudos sintéticos pelos seus.
+   O gerador não publica DNS nem abre firewall. Combine o endereço de escuta e o acesso à porta HTTPS da hospedagem, a validação mTLS do provedor e a confiança nas ACs dos dois lados. A AC gerada serve só ao teste; a configuração da suíte precisa confiar no certificado real da homologação. As opções para hospedar os JWKS na suíte ou independentemente estão em [Como um laboratório aponta a suíte para o próprio provedor](servidor-e-suite.md#como-um-laboratório-aponta-a-suíte-para-o-próprio-provedor) e [Configuração](servidor-e-suite.md#configuração). Use somente pacientes e credenciais de teste; não inclua segredos reais nos arquivos ou relatórios.
+
+4. **Prepare a homologação**: os pacientes de teste (um com CPF, outro com CPF diferente, um sem CPF) e, se puder, a interface de controle de teste. A lista completa está em [servidor-e-suite.md](servidor-e-suite.md), seção "Como um laboratório aponta a suíte para o próprio provedor". Adapte `relatorios/ambiente-homologacao-resultados/suite.config.json`: pacientes e laudos de teste do laboratório, certificados confiáveis, hospedagem e controle de teste. Não deixe o controle sintético local apontado como se fosse o do laboratório.
 
 5. **Rode a suíte** contra o seu provedor e guarde o relatório:
 
    ```sh
-   pnpm suite --config ambiente-local/gerado/suite.config.json --relatorio relatorio.json
+   pnpm suite --config relatorios/ambiente-homologacao-resultados/suite.config.json \
+     --perfil resultados --relatorio relatorios/homologacao-resultados.json
    ```
 
    `--somente RES-001,RES-007` roda só os requisitos listados.
 
-6. **Mande o resultado**: o `relatorio.json` e os pontos em que o texto deixou dúvida. Cada ambiguidade encontrada vira um item de [pontos-da-especificacao.md](pontos-da-especificacao.md).
+6. **Mande o resultado**: o `relatorios/homologacao-resultados.json` e os pontos em que o texto deixou dúvida. Cada ambiguidade encontrada vira um item de [pontos-da-especificacao.md](pontos-da-especificacao.md).
 
 ## Limites conhecidos das ferramentas
 
-- **Um host, caminhos fixos.** O gerador descreve um provedor com um host, duas portas e os caminhos do servidor de exemplo (`/fhir/r4`, `/acesso/v0`, `/minha-conta/compartilhamentos`), e declara os sete escopos. Para outros endereços, ou para declarar só parte dos escopos, altere a entrada do provedor em `ambiente-local/gerar.ts` antes de gerar.
-- **A suíte supõe os sete escopos.** Ela executa os 132 requisitos sem olhar `scopes_supported`. Num provedor só de resultados, os grupos CAT, UNI, AGE e AGD não se aplicam, e convém filtrar com `--somente`. A suíte ainda não foi rodada contra um provedor que implementa parte dos escopos.
+- **Um host, caminhos fixos.** O gerador descreve um provedor com um host, duas portas e os caminhos do servidor de exemplo (`/fhir/r4`, `/acesso/v0`, `/minha-conta/compartilhamentos`). Outros caminhos ainda exigem adaptar o gerador. Os escopos são selecionados com `--escopos-do-provedor`; sem essa opção, os sete continuam declarados.
+- **Cobertura parcial em resultados.** `--perfil resultados` usa a lista explícita acima, sem inferir conformidade a partir dos escopos. A execução completa continua disponível, mas vários testes ainda dependem de escopos ausentes no piloto.
 - **Relógio e login.** Sem a interface de controle, os testes que adiantam o relógio ou recarregam o registro terminam como não verificáveis. Login com JavaScript ou segundo fator também pede a interface de controle para concluir a jornada.
 - **Efeitos colaterais.** A suíte cria consentimentos, agendamentos e revogações no provedor e, com a interface de controle, adianta o relógio dele. Rode só em homologação.

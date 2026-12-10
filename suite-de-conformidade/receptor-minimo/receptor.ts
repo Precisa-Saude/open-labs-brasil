@@ -393,6 +393,11 @@ export class ReceptorMinimo {
 
   // Conexão do paciente (fluxo 2.2) ---------------------------------------------
 
+  /** Permite à interface distinguir retorno inválido de uma jornada já consumida. */
+  conexaoEmAndamento(state: string): boolean {
+    return this.jornadas.has(state);
+  }
+
   /** Cria o consentimento sem identificar o paciente (RCP-011) e faz o PAR com PKCE novo (RCP-004). */
   async iniciarConexao(
     cpfDoPaciente: string,

@@ -250,6 +250,12 @@ export class Contexto {
     return this.provedor.provider!.api_base_url.replace(/\/$/, '');
   }
 
+  get escoposDePaciente(): string[] {
+    return ESCOPOS_DE_PACIENTE.filter((s) =>
+      this.provedor.provider!.scopes_supported.some((suportado) => suportado === s),
+    );
+  }
+
   urlDosMetadados(): string {
     return urlDosMetadados(this.issuer);
   }
@@ -543,7 +549,7 @@ export class Contexto {
     return {
       expiration_date_time: expira,
       purpose: 'Teste de conformidade do Open Labs Brasil com dados sintéticos.',
-      scopes: o.escopos ?? ESCOPOS_DE_PACIENTE,
+      scopes: o.escopos ?? this.escoposDePaciente,
       ...(o.dataPeriod ? { data_period: o.dataPeriod } : {}),
     };
   }
@@ -599,7 +605,7 @@ export class Contexto {
       code_challenge_method: 'S256',
       redirect_uri: c.redirectUri,
       response_type: 'code',
-      scope: [`consent:${consentId}`, ...(o.escopos ?? ESCOPOS_DE_PACIENTE)].join(' '),
+      scope: [`consent:${consentId}`, ...(o.escopos ?? this.escoposDePaciente)].join(' '),
       state,
       ...(o.trocar ?? {}),
     };

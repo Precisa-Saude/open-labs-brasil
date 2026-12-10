@@ -1,7 +1,8 @@
 // Executa os testes de requisito e monta o relatório.
 
 import type { Contexto } from './contexto.ts';
-import { emOrdemDeExecucao, emOrdemDoCapitulo, TODOS_OS_TESTES } from './requisitos/index.ts';
+import { type PerfilDaSuite, selecionarTestes } from './perfis.ts';
+import { emOrdemDeExecucao, emOrdemDoCapitulo } from './requisitos/index.ts';
 import type { Teste } from './requisitos/tipos.ts';
 import {
   NaoVerificavel,
@@ -15,6 +16,7 @@ import {
 export interface OpcoesDaExecucao {
   /** Chamado ao fim de cada teste. */
   aoTerminar?: (r: Resultado) => void;
+  perfil?: PerfilDaSuite;
   /** Identificadores a executar. Vazio: todos. */
   somente?: string[];
 }
@@ -53,10 +55,16 @@ export async function executarTeste(ctx: Contexto, t: Teste): Promise<Resultado>
 }
 
 export async function executarSuite(ctx: Contexto, o: OpcoesDaExecucao = {}): Promise<Resultado[]> {
-  const somente = new Set(o.somente ?? []);
-  const testes = emOrdemDeExecucao(TODOS_OS_TESTES).filter(
-    (t) => somente.size === 0 || somente.has(t.id),
-  );
+  if (
+    o.perfil === 'resultados' &&
+    !['consent.manage', 'results.read', 'consent.read'].every((s) =>
+      ctx.provedor.provider!.scopes_supported.some((suportado) => suportado === s),
+    )
+  )
+    throw new Error(
+      'O perfil resultados exige consent.manage, results.read e consent.read no registro.',
+    );
+  const testes = emOrdemDeExecucao(selecionarTestes(o.perfil ?? 'completo', o.somente));
   const resultados: Resultado[] = [];
   for (const t of testes) {
     const r = await executarTeste(ctx, t);

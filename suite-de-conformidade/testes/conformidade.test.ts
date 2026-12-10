@@ -42,7 +42,7 @@ describe('suíte de conformidade', () => {
   });
 
   it('passa por inteiro contra o servidor de exemplo', async () => {
-    const resultados = await executarContraServidorDeExemplo();
+    const { resultados } = await executarContraServidorDeExemplo();
     const reprovados = resultados
       .filter((r) => r.situacao === 'reprovado')
       .map((r) => `${r.id}: ${r.motivo}`);

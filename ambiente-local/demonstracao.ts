@@ -97,7 +97,7 @@ export async function iniciarDemonstracao(o: {
   for (const arquivo of arquivosEm(publicos)) {
     hospedagem.publicar(`/${relative(publicos, arquivo)}`, readFileSync(arquivo));
   }
-  hospedagem.redirecionar(CAMINHO_DE_RETORNO_DA_DEMONSTRACAO, o.retornoPara);
+  hospedagem.repassarPorPagina(CAMINHO_DE_RETORNO_DA_DEMONSTRACAO, o.retornoPara);
   await hospedagem.iniciar({
     certificado: join(pasta, suite.hospedagem!.certificado),
     chave: join(pasta, suite.hospedagem!.chave),

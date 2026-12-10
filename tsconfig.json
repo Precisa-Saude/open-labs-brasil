@@ -21,6 +21,7 @@
     "servidor-de-exemplo",
     "suite-de-conformidade",
     "ambiente-local",
+    "exemplos",
     "ferramentas",
     "vitest.config.ts"
   ]

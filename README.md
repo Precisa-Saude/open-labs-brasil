@@ -1,14 +1,96 @@
 # Open Labs Brasil
 
-Protocolo aberto para que um aplicativo escolhido pelo paciente acesse, com o consentimento dele, os serviços e os dados que esse paciente tem em um laboratório de análises clínicas: catálogo de exames e preços, unidades, horários, agendamento e resultados.
+**Rascunho 0.2.2, em piloto com dados sintéticos.** O paciente escolhe um aplicativo para consultar preços, agendar exames ou receber resultados. Para agendar ou ler laudos, ele entra na página do laboratório e autoriza o acesso. **A senha fica no laboratório.**
 
-A regra que organiza todo o desenho: **a senha do paciente no laboratório nunca passa pelo aplicativo.** O paciente se autentica somente na página do próprio laboratório, aprova ali o que o aplicativo pode fazer, e pode revogar dos dois lados.
+[Como funciona](#como-o-paciente-conecta-o-aplicativo) · [Começo rápido](#começo-rápido) · [Guia do aplicativo](docs/guia-do-aplicativo.md) · [Piloto no laboratório](docs/roteiro-do-piloto.md) · [Especificação](especificacao/00-indice.md)
+
+## Como o paciente conecta o aplicativo
+
+<img src="docs/imagens/conexao-do-paciente.svg" alt="O paciente escolhe o aplicativo e autoriza no laboratório, onde a senha permanece. Aplicativo e laboratório conectam-se diretamente por mTLS, sem central. O aplicativo confere o titular antes de receber resultados." width="320">
+
+O aplicativo abre a página do laboratório no navegador do sistema. Depois da autorização, seu backend confere se o CPF de quem autorizou é o de quem iniciou a conexão. Só então busca os resultados liberados para o registro do próprio paciente. CPF diferente provoca a revogação, sem ler resultados.
+
+O paciente pode revogar no aplicativo ou no laboratório. Se a comunicação de revogação falhar, o aplicativo já interrompe o acesso e mostra a pendência. Experimente a jornada com dados sintéticos no [guia do aplicativo](docs/guia-do-aplicativo.md).
+
+## Começo rápido
+
+Requisitos: Node 22.18 ou mais novo, pnpm 10 e `openssl`.
+
+```sh
+git clone https://github.com/Precisa-Saude/open-labs-brasil.git
+cd open-labs-brasil
+pnpm install
+pnpm conformidade:local
+```
+
+`pnpm conformidade:local` gera o ambiente de teste quando necessário, sobe o servidor de exemplo e executa a suíte completa. Ao terminar, encerra o servidor. Usa as portas 8443, 8444, 8445 e 9443; não execute outros testes ou demonstrações ao mesmo tempo.
+
+| Quero experimentar                                           | Próximo passo                                                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Conectar meu aplicativo e ler resultados                     | [Guia do aplicativo](docs/guia-do-aplicativo.md)                                                              |
+| Ver uma jornada automatizada com o receptor mínimo           | `pnpm jornada`                                                                                                |
+| Manter o laboratório simulado disponível para meu aplicativo | `pnpm demonstracao`, em uma execução separada; instruções no [guia das ferramentas](docs/servidor-e-suite.md) |
+| Integrar o laboratório em homologação                        | [Roteiro do piloto](docs/roteiro-do-piloto.md)                                                                |
+| Contribuir e executar as verificações                        | [CONTRIBUTING.md](CONTRIBUTING.md)                                                                            |
+
+### Ferramentas e cobertura
+
+O servidor de exemplo implementa o lado do provedor da especificação 0.2.2, com dados sintéticos. O relatório de cobertura de 2026-11-17 registra 128 requisitos aprovados, nenhum reprovado e quatro não verificáveis automaticamente, de 132 requisitos de provedor do capítulo 9. O receptor mínimo exercita a jornada; não é um aplicativo pronto para produção nem uma certificação de receptores.
+
+Como um laboratório roda a suíte contra o próprio ambiente de homologação está em [docs/servidor-e-suite.md](docs/servidor-e-suite.md). A cobertura de cada requisito está em [docs/cobertura-de-requisitos.md](docs/cobertura-de-requisitos.md).
+
+## Resultados e acesso sem dados de paciente
+
+| Acesso                                       | Autorização                                                                                        | O que o aplicativo recebe                                                                                      |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Catálogo, preços, unidades e horários livres | Token de provedor, via `client_credentials`, para um receptor registrado e aceito pelo laboratório | Dados dos serviços do laboratório, sem login ou consentimento do paciente                                      |
+| Resultados, com `results.read`               | Consentimento autorizado pelo paciente no laboratório, token de paciente e conferência do titular  | Laudos e observações já liberados ao próprio paciente, respeitando o período do consentimento quando informado |
+
+`consent.manage` permite ao receptor administrar os consentimentos que criou, com token de provedor. Não dá acesso ao CPF nem aos resultados. Agendamento (`appointment.write`) e registros de consentimento (`consent.read`) também exigem autorização do paciente. Veja os [escopos](especificacao/03-escopos.md).
+
+<details>
+<summary>Sequência técnica da conexão para leitura de resultados</summary>
+
+Os endereços vêm do registro de participantes verificado e dos metadados OAuth do laboratório. O backend guarda o CPF informado no aplicativo e não o envia ao laboratório. As chamadas entre backends abaixo usam mTLS; PAR e token usam autenticação `private_key_jwt`.
+
+```mermaid
+sequenceDiagram
+    actor P as Paciente no navegador
+    participant R as Backend do aplicativo
+    participant L as Laboratório
+    R->>L: Token client_credentials, somente consent.manage
+    R->>L: POST consents (results.read, finalidade, validade)
+    L-->>R: consent_id
+    R->>L: PAR com state e PKCE S256
+    L-->>R: request_uri
+    R->>P: Abre autorização no navegador do sistema
+    P->>L: Login e aprovação na página do laboratório
+    Note over P,L: A senha fica no laboratório
+    L-->>P: Retorno com code, state e iss, sem dados do paciente
+    P->>R: Entrega code, state e iss
+    R->>R: Valida state e iss
+    R->>L: Troca code com code_verifier por tokens
+    R->>L: GET consents/ID com token de paciente
+    L-->>R: patient.cpf e patient.fhir_id
+    alt CPF igual ao informado no aplicativo
+        R->>L: GET DiagnosticReport?patient=ID e resultados incluídos
+        L-->>R: Laudos e observações liberados ao paciente
+        R->>R: Grava no registro do próprio paciente
+    else CPF diferente ou conferência impossível
+        R->>R: Não acessa FHIR e descarta tokens
+        R->>L: Revoga com token de provedor consent.manage
+    end
+```
+
+Na divergência de CPF, a razão de revogação é `PATIENT_MISMATCH`. Se não foi possível conferir o titular, é `RECEIVER_TERMINATION`. A sequência completa, incluindo renovação de tokens e revogação pelos dois lados, está nos [fluxos da especificação](especificacao/02-fluxos.md).
+
+</details>
 
 ## Situação
 
 **Rascunho, em fase de piloto.** Versão 0.2.2 da especificação, de 2026-11-17. O histórico está em [CHANGELOG.md](CHANGELOG.md).
 
-- Nada foi implementado nem testado contra um laboratório real. Há um servidor de exemplo, com dados sintéticos, e uma suíte de conformidade (seção "Ferramentas").
+- Há ferramentas locais com dados sintéticos, mas nenhuma implementação foi testada contra um laboratório real. O servidor de exemplo e a suíte não são evidência de integração em produção.
 - Enquanto a versão começar com 0, qualquer mudança pode quebrar a anterior.
 - Os perfis FHIR referenciados ficam em outro repositório, o do guia de implementação, e ainda podem mudar.
 - O repositório é público. Dúvidas e resultados de teste entram por issue, e falhas de segurança, em privado, pelos canais do [SECURITY.md](SECURITY.md).
@@ -47,6 +129,7 @@ docs/
   FONTES.md             todas as fontes consultadas, com URL e data de acesso
   NOTAS-DE-REVISAO.md   decisões tomadas, pendências e itens não verificados
   servidor-e-suite.md   como rodar o servidor de exemplo e a suíte de conformidade
+  guia-do-aplicativo.md como conectar um aplicativo e experimentar a leitura de resultados
   cobertura-de-requisitos.md  requisito, teste e situação, gerado pela suíte
   pontos-da-especificacao.md  ambiguidades encontradas na implementação
   apresentacao-para-laboratorios.md (e .pdf)
@@ -74,20 +157,6 @@ Comece por [especificacao/00-indice.md](especificacao/00-indice.md). Quem vai av
 | [07](especificacao/07-perfil-de-seguranca.md)            | Perfil de segurança                                                |
 | [08](especificacao/08-registro-de-participantes.md)      | Registro de participantes                                          |
 | [09](especificacao/09-versionamento-e-conformidade.md)   | Versionamento e conformidade                                       |
-
-## Ferramentas
-
-O servidor de exemplo implementa o lado do provedor da especificação 0.2.2, com dados sintéticos. A suíte de conformidade executa os 132 requisitos de provedor do capítulo 9 contra qualquer provedor apontado por configuração, e passa por inteiro contra o servidor de exemplo. Com Node 22.18 ou mais novo, pnpm e openssl:
-
-```sh
-pnpm install
-pnpm conformidade:local   # servidor de exemplo e suíte, em um comando
-pnpm jornada              # jornada de ponta a ponta com um receptor mínimo
-pnpm demonstracao         # laboratório simulado para um aplicativo de verdade se conectar
-pnpm test
-```
-
-Como um laboratório roda a suíte contra o próprio ambiente de homologação está em [docs/servidor-e-suite.md](docs/servidor-e-suite.md). A cobertura de cada requisito está em [docs/cobertura-de-requisitos.md](docs/cobertura-de-requisitos.md).
 
 ## Governança
 
