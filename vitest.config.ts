@@ -10,6 +10,7 @@ export default defineConfig({
       'servidor-de-exemplo/**/*.test.ts',
       'suite-de-conformidade/**/*.test.ts',
       'ambiente-local/**/*.test.ts',
+      'exemplos/**/*.test.ts',
     ],
     testTimeout: 180_000,
   },

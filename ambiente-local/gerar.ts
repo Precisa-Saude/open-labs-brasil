@@ -11,6 +11,7 @@
 //     [--host localhost] [--host-hospedagem localhost] [--nome-extra outro.host ...]
 //     [--porta-publica 8443] [--porta-mtls 8444] [--porta-controle 8445] [--porta-hospedagem 9443]
 //     [--endereco-de-escuta 127.0.0.1]
+//     [--escopos-do-provedor consent.manage,results.read,consent.read]
 //
 // Tudo o que sai daqui é só para teste local. Nenhuma chave gerada aqui deve
 // ser usada em outro lugar.
@@ -52,6 +53,8 @@ const TODOS_OS_ESCOPOS = [
 export interface OpcoesDoAmbiente {
   /** Endereço em que o servidor, o controle e a hospedagem escutam. 0.0.0.0 para uso em contêiner. */
   enderecoDeEscuta: string;
+  /** Escopos anunciados pelo provedor. O padrão preserva o ambiente completo. */
+  escoposDoProvedor?: string[];
   host: string;
   hostHospedagem: string;
   /** Nome do aplicativo de demonstração no registro, mostrado na tela de consentimento. */
@@ -269,6 +272,7 @@ function escreverConfiguracaoDaDemonstracao(o: {
 }
 
 export async function gerarAmbiente(o: OpcoesDoAmbiente): Promise<void> {
+  const escopos = validarEscoposDoProvedor(o.escoposDoProvedor ?? [...TODOS_OS_ESCOPOS]);
   const dir = resolve(o.saida);
   const pki = join(dir, 'pki');
   const chaves = join(dir, 'chaves');
@@ -337,7 +341,7 @@ export async function gerarAmbiente(o: OpcoesDoAmbiente): Promise<void> {
       consent_management_uri: `${issuer}/minha-conta/compartilhamentos`,
       fhir_base_url: `${mtls}/fhir/r4`,
       issuer,
-      scopes_supported: [...TODOS_OS_ESCOPOS],
+      scopes_supported: escopos,
     },
     role: 'provider',
     status: 'active',
@@ -579,10 +583,19 @@ export async function gerarAmbiente(o: OpcoesDoAmbiente): Promise<void> {
 }
 
 /** Verdadeiro se o ambiente existe e o registro ainda vale por mais um dia. */
-export function ambienteValido(saida: string): boolean {
+export function ambienteValido(saida: string, escoposDoProvedor?: string[]): boolean {
   const caminho = join(resolve(saida), 'registro', 'participantes.json');
   if (!existsSync(caminho) || !existsSync(join(resolve(saida), 'suite.config.json'))) return false;
   const doc = JSON.parse(readFileSync(caminho, 'utf8')) as DocumentoDoRegistro;
+  if (escoposDoProvedor) {
+    const atuais = doc.participants.find((p) => p.role === 'provider')?.provider?.scopes_supported;
+    if (
+      !atuais ||
+      atuais.length !== escoposDoProvedor.length ||
+      !escoposDoProvedor.every((s) => atuais.some((atual) => atual === s))
+    )
+      return false;
+  }
   return Date.parse(doc.expires_at) - Date.now() > 24 * 3600_000;
 }
 
@@ -593,6 +606,7 @@ export function opcoesDaLinhaDeComando(
     args: argv,
     options: {
       'endereco-de-escuta': { default: '127.0.0.1', type: 'string' },
+      'escopos-do-provedor': { type: 'string' },
       forcar: { default: false, type: 'boolean' },
       host: { default: 'localhost', type: 'string' },
       'host-hospedagem': { default: 'localhost', type: 'string' },
@@ -607,6 +621,9 @@ export function opcoesDaLinhaDeComando(
     },
   });
   return {
+    ...(values['escopos-do-provedor'] !== undefined
+      ? { escoposDoProvedor: validarEscoposDoProvedor(values['escopos-do-provedor'].split(',')) }
+      : {}),
     enderecoDeEscuta: values['endereco-de-escuta']!,
     forcar: values.forcar!,
     host: values.host!,
@@ -622,9 +639,31 @@ export function opcoesDaLinhaDeComando(
   };
 }
 
+export function validarEscoposDoProvedor(
+  escopos: string[],
+): Array<(typeof TODOS_OS_ESCOPOS)[number]> {
+  const normalizados = escopos.map((s) => s.trim());
+  if (
+    normalizados.length === 0 ||
+    normalizados.some((s) => !(TODOS_OS_ESCOPOS as readonly string[]).includes(s)) ||
+    new Set(normalizados).size !== normalizados.length
+  )
+    throw new Error('Informe escopos conhecidos, sem repetições, separados por vírgula.');
+  if (
+    normalizados.some((s) => ['results.read', 'consent.read', 'appointment.write'].includes(s)) &&
+    !normalizados.includes('consent.manage')
+  )
+    throw new Error('Escopos de paciente exigem consent.manage neste ambiente de teste.');
+  return normalizados as Array<(typeof TODOS_OS_ESCOPOS)[number]>;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const o = opcoesDaLinhaDeComando();
-  if (o.seFaltar && !o.forcar && ambienteValido(o.saida)) {
+  if (
+    o.seFaltar &&
+    !o.forcar &&
+    ambienteValido(o.saida, o.escoposDoProvedor ?? [...TODOS_OS_ESCOPOS])
+  ) {
     console.log(`Ambiente local já existe e é válido em ${resolve(o.saida)}`);
   } else {
     if (existsSync(o.saida) && !o.forcar && !o.seFaltar) {

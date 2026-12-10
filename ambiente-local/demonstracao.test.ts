@@ -17,6 +17,12 @@ import {
 import { ReceptorMinimo } from '../suite-de-conformidade/receptor-minimo/receptor.ts';
 import { type ConfiguracaoDaDemonstracao, iniciarDemonstracao } from './demonstracao.ts';
 
+function destinoDoRepasse(html: string): string {
+  const atributo = /<a href="([^"]+)">Continuar<\/a>/.exec(html)?.[1];
+  if (!atributo) throw new Error('Página de repasse sem link de retorno');
+  return atributo.replace(/&#(\d+);/g, (_, codigo: string) => String.fromCharCode(Number(codigo)));
+}
+
 describe('pnpm demonstracao', () => {
   it('um aplicativo que só lê demonstracao.json conecta o paciente e lê os laudos', async () => {
     const nome = 'Aplicativo de demonstração do teste';
@@ -74,8 +80,12 @@ describe('pnpm demonstracao', () => {
 
       // A página de retorno repassa o navegador ao backend, com a consulta intacta.
       const repasse = await nav.pedir(retorno);
-      expect(repasse.status).toBe(303);
-      const destino = new URL(repasse.location!);
+      // Uma resposta 200 termina a cadeia governada pelo form-action do laboratório.
+      // O refresh inicia outra navegação sem incluir HTTP na CSP do laboratório.
+      expect(repasse.status).toBe(200);
+      expect(repasse.location).toBeUndefined();
+      expect(repasse.html).toContain('<meta http-equiv="refresh"');
+      const destino = new URL(destinoDoRepasse(repasse.html));
       const backend = new URL(retornoPara);
       expect(`${destino.origin}${destino.pathname}`).toBe(`${backend.origin}${backend.pathname}`);
       expect(destino.searchParams.get('tenant')).toBe('teste');
@@ -84,12 +94,36 @@ describe('pnpm demonstracao', () => {
       }
 
       const retornoComEscapes = await nav.pedir(`${retorno}&tenant=outro&exemplo=a%20b%2Fc`);
-      expect(retornoComEscapes.location).toContain('exemplo=a%20b%2Fc');
-      expect(new URL(retornoComEscapes.location!).searchParams.get('tenant')).toBe('teste');
+      expect(destinoDoRepasse(retornoComEscapes.html)).toContain('exemplo=a%20b%2Fc');
+      expect(new URL(destinoDoRepasse(retornoComEscapes.html)).searchParams.get('tenant')).toBe(
+        'teste',
+      );
 
-      const conexao = await receptor.concluirConexao(repasse.location!);
+      const conexao = await receptor.concluirConexao(destino.toString());
       if (!conexao.ok) throw new Error(`conexão falhou: ${conexao.motivo} ${conexao.detalhe}`);
       expect((await receptor.resultados(conexao.vinculo)).length).toBeGreaterThan(0);
+      // O state foi consumido. Um novo retorno não deve prender a interface.
+      expect(receptor.conexaoEmAndamento(jornada.state)).toBe(false);
+      expect(await receptor.concluirConexao(destino.toString())).toMatchObject({
+        motivo: 'RESPOSTA_INVALIDA',
+        ok: false,
+      });
+      const incompleta = await receptor.iniciarConexao(ana.cpf);
+      const callback = new URL(cfg.cliente.redirect_uri);
+      callback.searchParams.set('state', incompleta.state);
+      callback.searchParams.set('iss', 'https://outro.example');
+      expect(await receptor.concluirConexao(callback.toString())).toMatchObject({
+        motivo: 'RESPOSTA_INVALIDA',
+        ok: false,
+      });
+      expect(receptor.conexaoEmAndamento(incompleta.state)).toBe(true);
+      callback.searchParams.set('iss', receptor.provedor.provider!.issuer);
+      expect(await receptor.concluirConexao(callback.toString())).toMatchObject({
+        detalhe: 'sem code',
+        motivo: 'RESPOSTA_INVALIDA',
+        ok: false,
+      });
+      expect(receptor.conexaoEmAndamento(incompleta.state)).toBe(false);
     } finally {
       await demonstracao.fechar();
     }

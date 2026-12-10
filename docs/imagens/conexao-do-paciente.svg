@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="252" viewBox="0 0 320 252" role="img" aria-labelledby="titulo descricao">
+  <title id="titulo">Paciente, aplicativo e laboratório conectados diretamente</title>
+  <desc id="descricao">O paciente escolhe o aplicativo e autoriza na página do laboratório, onde a senha permanece. Aplicativo e laboratório comunicam-se diretamente por mTLS, sem intermediário central. O aplicativo confere o titular antes de receber resultados.</desc>
+  <style>
+    svg { color-scheme: light dark; --fundo: #ffffff; --cartao: #f6f5fb; --texto: #463c6d; --linha: #655e9c; --menta: #9ef2e2; }
+    @media (prefers-color-scheme: dark) {
+      svg { --fundo: #211b35; --cartao: #30264f; --texto: #f5f3fa; --linha: #b7b4ef; --menta: #9ef2e2; }
+    }
+    text { font-family: system-ui, sans-serif; font-size: 13px; fill: var(--texto); text-anchor: middle; }
+    .ator { font-size: 15px; font-weight: 700; }
+    .cartao { fill: var(--cartao); stroke: var(--linha); }
+    .ligacao { fill: none; stroke: var(--linha); stroke-width: 1.5; marker-end: url(#seta); }
+  </style>
+  <defs>
+    <marker id="seta" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="m1 1 6 3-6 3" fill="none" stroke="var(--linha)" stroke-width="1.5"/>
+    </marker>
+  </defs>
+  <rect width="320" height="252" rx="12" fill="var(--fundo)"/>
+  <rect class="cartao" x="105" y="12" width="110" height="46" rx="10"/>
+  <text class="ator" x="160" y="41">Paciente</text>
+  <path class="ligacao" d="M128 58 69 127"/>
+  <text x="54" y="83">Escolhe o app</text>
+  <path class="ligacao" d="M192 58 251 127"/>
+  <text x="267" y="80">Autoriza no</text>
+  <text x="274" y="98">laboratório</text>
+  <rect class="cartao" x="8" y="132" width="126" height="64" rx="10"/>
+  <text class="ator" x="71" y="158">Aplicativo</text>
+  <text x="71" y="181">Confere o titular</text>
+  <rect x="186" y="132" width="126" height="64" rx="10" fill="var(--menta)"/>
+  <text class="ator" x="249" y="158" style="fill:#463c6d">Laboratório</text>
+  <text x="249" y="181" style="fill:#463c6d">Senha só aqui</text>
+  <path class="ligacao" d="M137 153h46"/>
+  <path class="ligacao" d="M183 178h-46"/>
+  <text x="160" y="124">mTLS</text>
+  <text class="ator" x="160" y="221">Conexão direta, sem central</text>
+  <text x="160" y="241">Resultados do laboratório para o aplicativo</text>
+</svg>
