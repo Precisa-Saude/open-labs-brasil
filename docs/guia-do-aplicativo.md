@@ -42,20 +42,20 @@ curl --noproxy '*' --cacert "$AC" -sS -o /dev/null https://localhost:8443/.well-
 curl --noproxy '*' --cacert "$AC" -sS -o /dev/null https://localhost:9443/
 ```
 
-Se ambos terminarem sem erro TLS, este comando registra a confiança no chaveiro do seu usuário para SSL em `localhost`. O macOS pode pedir confirmação:
+Se ambos terminarem sem erro TLS, registre a confiança no chaveiro do seu usuário para SSL em `localhost` e reabra o navegador. O macOS pode pedir confirmação. Use apenas o certificado público `ca.crt`. A chave privada `ca.key` deve permanecer na pasta gerada: não a importe nem a compartilhe.
 
 ```sh
 security add-trusted-cert -r trustRoot -p ssl -s localhost \
   -k "$HOME/Library/Keychains/login.keychain-db" "$AC"
 ```
 
-Reabra o navegador. Para retirar a confiança depois do teste, substitua o caminho abaixo pelo do mesmo certificado. Faça isso antes de gerar outra AC:
+**Ao terminar o teste**, retire a confiança antes de gerar outra AC, usando o caminho absoluto do mesmo certificado:
 
 ```sh
 security remove-trusted-cert "/caminho/impresso/no/terminal/ca.crt"
 ```
 
-Esse comando remove a configuração de confiança. Se o certificado ainda aparecer no chaveiro de início de sessão, ou se o arquivo já tiver sido substituído, localize o certificado antigo no **Acesso às Chaves**, confira a impressão digital SHA-256 que guardou e exclua apenas esse certificado.
+O comando remove a configuração de confiança, mas deixa o certificado no chaveiro. Para concluir a limpeza, abra o chaveiro de início de sessão no **Acesso às Chaves**, confira a impressão digital SHA-256 que guardou e exclua apenas esse certificado.
 
 Se usa um navegador com armazenamento de certificados próprio, importe apenas o `ca.crt` da execução como autoridade em um perfil exclusivo de testes e remova-o ao terminar. Não importe `ca.key`. Se mudar de cópia do repositório ou recriar o ambiente, confira novamente o caminho impresso no terminal.
 
