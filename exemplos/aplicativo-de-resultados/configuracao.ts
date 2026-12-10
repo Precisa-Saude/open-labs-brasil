@@ -8,7 +8,7 @@ import { baixarRegistro, type ChaveDoRegistro, verificarCandidato } from '../../
 import { ReceptorMinimo } from '../../suite-de-conformidade/receptor-minimo/receptor.ts';
 
 /** Somente arquivos e âncoras de confiança gerados pela demonstração local. */
-export async function prepararReceptor(caminho: string): Promise<ReceptorMinimo> {
+export async function prepararReceptor(caminho: string) {
   const cfg = JSON.parse(readFileSync(caminho, 'utf8')) as ConfiguracaoDaDemonstracao;
   const ca = [...rootCertificates, readFileSync(cfg.ca_confiavel, 'utf8')].join('\n');
   const baixado = await baixarRegistro(cfg.registro.documento, { ca });
@@ -35,5 +35,9 @@ export async function prepararReceptor(caminho: string): Promise<ReceptorMinimo>
     registro: verificado.documento,
   });
   await receptor.descobrir();
-  return receptor;
+  return {
+    certificadoDaAc: cfg.ca_confiavel,
+    contas: cfg.pacientes.map(({ cpf, usuario }) => ({ cpf, usuario })),
+    receptor,
+  };
 }

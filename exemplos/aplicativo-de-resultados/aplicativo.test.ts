@@ -21,7 +21,14 @@ afterEach(async () => {
 });
 
 async function abrir(receptor = criarReceptor()) {
-  const app = await iniciarAplicativo(receptor, 0);
+  const app = await iniciarAplicativo(
+    receptor,
+    [
+      { cpf: '52998224725', usuario: 'ana' },
+      { cpf: '11144477735', usuario: 'bruno' },
+    ],
+    0,
+  );
   fechar.push(app.fechar);
   const origem = new URL(app.url).origin;
   const entrada = await fetch(app.url, { redirect: 'manual' });
@@ -44,6 +51,15 @@ async function abrir(receptor = criarReceptor()) {
 }
 
 describe('aplicativo local de resultados', () => {
+  it('mostra as duas contas fictícias antes da conexão e permite escolher Bruno', async () => {
+    const { pedir, post, receptor } = await abrir();
+    const tela = await (await pedir('/')).text();
+    expect(tela).toContain('Cadastro de Pessoas Físicas');
+    expect(tela).toContain('ana');
+    expect(tela).toContain('bruno');
+    expect((await post('/conectar', { cpf: '11144477735' })).status).toBe(303);
+    expect(receptor.iniciarConexao.mock.calls[0]?.[0]).toBe('11144477735');
+  });
   it('exige a entrada de uso único e protege os formulários contra outras origens', async () => {
     const { app, origem, pedir, receptor } = await abrir();
     expect((await fetch(origem)).status).toBe(403);
