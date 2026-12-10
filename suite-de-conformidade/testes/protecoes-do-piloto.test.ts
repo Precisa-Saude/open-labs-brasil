@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { expect, it, vi } from 'vitest';
 
-import { gerarAmbiente } from '../../ambiente-local/gerar.ts';
+import * as ambiente from '../../ambiente-local/gerar.ts';
 import { garantirAmbiente } from '../local.ts';
 import {
   caminhoDoRelatorioLocal,
@@ -22,7 +22,7 @@ it('recusa ambiente explícito ausente sem gerar outro nas portas padrão', asyn
   const pasta = mkdtempSync(join(tmpdir(), 'piloto-ausente-'));
   try {
     await expect(garantirAmbiente(pasta)).rejects.toThrow('gere novamente');
-    expect(gerarAmbiente).not.toHaveBeenCalled();
+    expect(ambiente.gerarAmbiente).not.toHaveBeenCalled();
   } finally {
     rmSync(pasta, { recursive: true });
   }
@@ -41,7 +41,7 @@ it('preserva os bytes de ambiente explícito expirando e informa como corrigir',
     writeFileSync(join(pasta, 'registro/participantes.json'), registro);
     await expect(garantirAmbiente(pasta)).rejects.toThrow('escopos e portas');
     expect(readFileSync(join(pasta, 'registro/participantes.json'), 'utf8')).toBe(registro);
-    expect(gerarAmbiente).not.toHaveBeenCalled();
+    expect(ambiente.gerarAmbiente).not.toHaveBeenCalled();
   } finally {
     rmSync(pasta, { recursive: true });
   }
@@ -53,6 +53,22 @@ it('mantém o relatório completo por padrão e separa execuções parciais', ()
   expect(caminhoDoRelatorioLocal(true, 'relatorios/meu-recorte.json')).toBe(
     'relatorios/meu-recorte.json',
   );
+});
+
+it('regenera a pasta padrão quando o registro válido anuncia só resultados', async () => {
+  const restritos = ['consent.manage', 'results.read', 'consent.read'];
+  const validar = vi
+    .spyOn(ambiente, 'ambienteValido')
+    .mockImplementationOnce(
+      (_pasta, esperados) => !esperados || esperados.every((e) => restritos.includes(e)),
+    );
+  try {
+    await garantirAmbiente();
+    expect(ambiente.gerarAmbiente).toHaveBeenCalledOnce();
+  } finally {
+    validar.mockRestore();
+    vi.mocked(ambiente.gerarAmbiente).mockClear();
+  }
 });
 
 it('recusa sobrescrever a fonte de cobertura em execução parcial, mesmo por caminho absoluto', () => {

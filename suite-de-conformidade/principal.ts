@@ -6,7 +6,8 @@
 // Código de saída 0 quando nenhum requisito é reprovado, 1 quando algum é, e 2
 // quando a suíte não consegue começar (configuração ou registro inválidos).
 
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { lerConfiguracaoDaSuite } from './configuracao.ts';
@@ -38,6 +39,7 @@ try {
   perfil = lerPerfil(values.perfil);
   selecionarTestes(perfil, somente);
   protegerRelatorioCompleto(values.relatorio, perfil === 'resultados' || Boolean(values.somente));
+  if (values.relatorio) mkdirSync(dirname(values.relatorio), { recursive: true });
   ctx = await Contexto.criar(lerConfiguracaoDaSuite(values.config));
 } catch (e) {
   console.error(`A suíte não pôde começar: ${(e as Error).message}`);

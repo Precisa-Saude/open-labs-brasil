@@ -40,7 +40,7 @@ import {
   SISTEMA_PRODUTOS,
 } from '../servidor-de-exemplo/dados.ts';
 
-const TODOS_OS_ESCOPOS = [
+export const TODOS_OS_ESCOPOS = [
   'catalog.read',
   'locations.read',
   'schedule.read',
@@ -583,7 +583,7 @@ export async function gerarAmbiente(o: OpcoesDoAmbiente): Promise<void> {
 }
 
 /** Verdadeiro se o ambiente existe e o registro ainda vale por mais um dia. */
-export function ambienteValido(saida: string, escoposDoProvedor?: string[]): boolean {
+export function ambienteValido(saida: string, escoposDoProvedor?: readonly string[]): boolean {
   const caminho = join(resolve(saida), 'registro', 'participantes.json');
   if (!existsSync(caminho) || !existsSync(join(resolve(saida), 'suite.config.json'))) return false;
   const doc = JSON.parse(readFileSync(caminho, 'utf8')) as DocumentoDoRegistro;

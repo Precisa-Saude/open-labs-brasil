@@ -12,7 +12,12 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { ambienteValido, gerarAmbiente, opcoesDaLinhaDeComando } from '../ambiente-local/gerar.ts';
+import {
+  ambienteValido,
+  gerarAmbiente,
+  opcoesDaLinhaDeComando,
+  TODOS_OS_ESCOPOS,
+} from '../ambiente-local/gerar.ts';
 import { lerConfiguracao } from '../servidor-de-exemplo/configuracao.ts';
 import { iniciarServidor } from '../servidor-de-exemplo/servidor.ts';
 import { lerConfiguracaoDaSuite } from './configuracao.ts';
@@ -46,7 +51,7 @@ export async function garantirAmbiente(pasta?: string): Promise<void> {
       );
     return;
   }
-  if (ambienteValido(caminho)) return;
+  if (ambienteValido(caminho, TODOS_OS_ESCOPOS)) return;
   await gerarAmbiente({ ...opcoesDaLinhaDeComando([]), saida: caminho });
 }
 
