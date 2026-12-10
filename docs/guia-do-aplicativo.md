@@ -19,6 +19,8 @@ Saída esperada, com um valor aleatório no endereço:
 
 ```text
 Aplicativo local de resultados pronto.
+Certificado da AC local para o navegador: .../ambiente-local/gerado/pki/ca.crt
+Primeiro acesso? Confira a seção “Certificado do laboratório local” em docs/guia-do-aplicativo.md.
 Abra no navegador: http://127.0.0.1:3000/?entrada=...
 Configuração e pacientes sintéticos: .../ambiente-local/gerado/demonstracao.json
 Desconecte pelo aplicativo antes de encerrar com Ctrl-C.
@@ -27,13 +29,41 @@ Não execute junto com a suíte, a jornada ou outra demonstração.
 
 Abra o endereço completo impresso no terminal. A entrada vale uma vez e cria um cookie de sessão, sem tokens OAuth. Depois disso, continue na mesma janela do navegador. Não compartilhe esse endereço.
 
-O arquivo indicado na saída contém os usuários, senhas e CPFs sintéticos em `pacientes`, além do caminho `ca_confiavel`. Para as páginas HTTPS do laboratório e da hospedagem, use um perfil de navegador dedicado a testes que confie nessa AC local. Não desative a validação TLS do Node e não use a AC de teste em produção. Uma falha de certificado no navegador pode impedir o retorno, mesmo quando o backend já conseguiu verificar o registro.
+### Certificado do laboratório local
+
+O aplicativo começa em HTTP no loopback. Ao conectar, o navegador abre `https://localhost:8443` para o login e depois `https://localhost:9443` para o retorno. Os dois certificados são assinados pela autoridade certificadora (AC) gerada nesta cópia do repositório. Se o navegador não reconhecer a AC, pode mostrar “Sua conexão não é particular” nas duas etapas.
+
+No macOS, para usar o Safari com a AC desta demonstração, copie o caminho absoluto impresso depois de `Certificado da AC local para o navegador:`. Em outro terminal, substitua o caminho de exemplo abaixo pelo que copiou. Guarde a impressão digital SHA-256 para identificar o certificado depois. Com a demonstração em execução, confira se os dois serviços usam certificados assinados por essa AC:
+
+```sh
+AC="/caminho/impresso/no/terminal/ca.crt"
+openssl x509 -in "$AC" -noout -fingerprint -sha256
+curl --noproxy '*' --cacert "$AC" -sS -o /dev/null https://localhost:8443/.well-known/oauth-authorization-server &&
+curl --noproxy '*' --cacert "$AC" -sS -o /dev/null https://localhost:9443/
+```
+
+Se ambos terminarem sem erro TLS, registre a confiança no chaveiro do seu usuário para SSL em `localhost` e reabra o navegador. O macOS pode pedir confirmação. Use apenas o certificado público `ca.crt`. A chave privada `ca.key` deve permanecer na pasta gerada: não a importe nem a compartilhe.
+
+```sh
+security add-trusted-cert -r trustRoot -p ssl -s localhost \
+  -k "$HOME/Library/Keychains/login.keychain-db" "$AC"
+```
+
+**Ao terminar o teste**, retire a confiança antes de gerar outra AC, usando o caminho absoluto do mesmo certificado:
+
+```sh
+security remove-trusted-cert "/caminho/impresso/no/terminal/ca.crt"
+```
+
+O comando remove a configuração de confiança, mas deixa o certificado no chaveiro. Para concluir a limpeza, abra o chaveiro de início de sessão no **Acesso às Chaves**, confira a impressão digital SHA-256 que guardou e exclua apenas esse certificado.
+
+Se usa um navegador com armazenamento de certificados próprio, importe apenas o `ca.crt` da execução como autoridade em um perfil exclusivo de testes e remova-o ao terminar. Não importe `ca.key`. Se mudar de cópia do repositório ou recriar o ambiente, confira novamente o caminho impresso no terminal.
 
 ## Conectar e ler
 
-1. No arquivo `demonstracao.json`, escolha um paciente. Informe o CPF dele no aplicativo. Esse campo simula o CPF de uma conta que um aplicativo real já teria autenticado; não implementa login.
+1. Em **Contas de teste**, escolha `ana` ou `bruno`. Cada conta já vem com um CPF fictício. Para ver laudos na primeira execução, use `ana`.
 2. Clique em **Conectar laboratório**. O backend verifica o registro assinado e os metadados, cria o consentimento e faz o PAR com PKCE. O navegador segue para a página do laboratório.
-3. Entre com o usuário e a senha sintéticos desse mesmo paciente. A senha é digitada no laboratório, nunca no aplicativo.
+3. Na página do laboratório, a tabela **Pacientes sintéticos disponíveis** já aparece aberta. Use o usuário escolhido e a **Senha de teste** que aparece na mesma linha.
 4. Confira o pedido de consentimento e aprove. O retorno HTTPS cadastrado no registro apresenta uma página intermediária que passa os parâmetros para `http://127.0.0.1:3000/retorno`. Se a navegação automática não ocorrer, clique em **Continuar**. Essa página termina a cadeia de redirecionamentos do formulário sem liberar HTTP na política de segurança do laboratório.
 5. O receptor confere `state` e `iss`, troca o código e lê o consentimento para comparar o CPF do titular. A tela mostra **Titular conferido** somente depois dessa comparação.
 6. Clique em **Ler resultados**. A tela mostra a quantidade de laudos e o JSON FHIR sintético retornado, sem interpretação clínica. Nenhum resultado é salvo em disco pelo aplicativo.
@@ -42,7 +72,7 @@ O exemplo reaproveita [o receptor mínimo](../suite-de-conformidade/receptor-min
 
 ## Conferir uma conta divergente
 
-Desconecte qualquer vínculo anterior. Informe no aplicativo o CPF de um dos pacientes e entre no laboratório com o usuário do outro. Aprove o consentimento.
+Desconecte qualquer vínculo anterior. Escolha `ana` no aplicativo e entre como `bruno` no laboratório. Aprove o consentimento.
 
 O retorno mostra `PATIENT_MISMATCH` e informa que nenhum resultado foi lido. O receptor tenta revogar com esse motivo antes de devolver a falha; ele não mostra o CPF recebido do laboratório. Se a revogação não for confirmada, a página avisa que há uma pendência.
 

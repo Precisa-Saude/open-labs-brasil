@@ -43,10 +43,10 @@ ${corpo}
 function listaDePacientesDeTeste(): string {
   const linhas = PACIENTES.map(
     (p) =>
-      `<tr><td><code>${e(p.usuario)}</code></td><td>${e(`${p.nome.given.join(' ')} ${p.nome.family}`)}</td><td>${cpfValido(p.cpf) ? 'com CPF' : p.cpf ? '<strong>CPF inválido</strong>' : '<strong>sem CPF</strong>'}</td></tr>`,
+      `<tr><td><code>${e(p.usuario)}</code></td><td><code>${e(SENHA_DE_TESTE)}</code></td><td>${e(`${p.nome.given.join(' ')} ${p.nome.family}`)}</td><td>${cpfValido(p.cpf) ? 'com CPF' : p.cpf ? '<strong>CPF inválido</strong>' : '<strong>sem CPF</strong>'}</td></tr>`,
   ).join('');
-  return `<details><summary>Pacientes sintéticos disponíveis (senha <code>${e(SENHA_DE_TESTE)}</code>)</summary>
-<table><thead><tr><th>Usuário</th><th>Nome</th><th>Cadastro</th></tr></thead><tbody>${linhas}</tbody></table></details>`;
+  return `<details open><summary>Pacientes sintéticos disponíveis</summary>
+<table><thead><tr><th>Usuário</th><th>Senha de teste</th><th>Nome</th><th>Cadastro</th></tr></thead><tbody>${linhas}</tbody></table></details>`;
 }
 
 export function paginaDeLogin(acao: string, campos: Record<string, string>, erro?: string): string {

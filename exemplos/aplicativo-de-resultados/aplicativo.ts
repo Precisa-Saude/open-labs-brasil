@@ -43,7 +43,11 @@ async function formulario(req: IncomingMessage): Promise<URLSearchParams> {
 }
 
 /** Uma sessão de demonstração, sem dados clínicos ou tokens no navegador. */
-export async function iniciarAplicativo(receptor: Receptor, porta = 3000) {
+export async function iniciarAplicativo(
+  receptor: Receptor,
+  contas: ReadonlyArray<{ cpf: string; usuario: string }>,
+  porta = 3000,
+) {
   const laboratorio = new URL(String(receptor.metadados.authorization_endpoint)).origin;
   const chaveInicial = randomBytes(32).toString('base64url');
   const sessao = randomBytes(32).toString('base64url');
@@ -53,7 +57,13 @@ export async function iniciarAplicativo(receptor: Receptor, porta = 3000) {
   let jornadaPendente: string | undefined;
   let ocupado = false;
   let origem = '';
-  let mensagem = 'Escolha o CPF sintético que representa a conta já autenticada no aplicativo.';
+  let mensagem = 'Escolha quem você quer representar nesta demonstração. Não use dados pessoais.';
+  const opcoes = contas
+    .map(({ cpf, usuario }, indice) => {
+      const formatado = cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+      return `<p><label><input type="radio" name="cpf" value="${escapar(cpf)}" required ${indice === 0 ? 'checked' : ''}> <strong>${escapar(usuario)}</strong> · CPF fictício ${escapar(formatado)}</label></p>`;
+    })
+    .join('');
 
   const botao = (acao: string, rotulo: string) =>
     `<form method="post" action="${acao}"><input type="hidden" name="csrf" value="${csrf}">
@@ -88,7 +98,9 @@ export async function iniciarAplicativo(receptor: Receptor, porta = 3000) {
           ? '<p>Conclua ou recuse a autorização na página do laboratório.</p>'
           : `<form method="post" action="/conectar">
 <input type="hidden" name="csrf" value="${csrf}">
-<label>CPF sintético no aplicativo <input name="cpf" required maxlength="14"></label>
+<fieldset><legend>Contas de teste</legend>${opcoes}</fieldset>
+<p>O CPF (Cadastro de Pessoas Físicas) identifica o titular. Cada conta já tem um número fictício.</p>
+<p>Ao conectar, entre na página do laboratório com o usuário escolhido acima. A senha de teste aparece nessa página.</p>
 <button>Conectar laboratório</button></form>`;
       return pagina(res, mensagem, corpo);
     }
@@ -130,7 +142,8 @@ export async function iniciarAplicativo(receptor: Receptor, porta = 3000) {
       if (campos.get('csrf') !== csrf) return pagina(res, 'Formulário recusado.', '', 403);
       if (url.pathname === '/conectar' && !vinculo && !jornadaPendente) {
         const cpf = (campos.get('cpf') ?? '').replace(/\D/g, '');
-        if (!cpfValido(cpf)) return pagina(res, 'CPF inválido.', '<a href="/">Voltar</a>', 400);
+        if (!cpfValido(cpf) || !contas.some((conta) => conta.cpf === cpf))
+          return pagina(res, 'Escolha uma das contas de teste.', '<a href="/">Voltar</a>', 400);
         const jornada = await receptor.iniciarConexao(
           cpf,
           ['results.read', 'consent.read'],
