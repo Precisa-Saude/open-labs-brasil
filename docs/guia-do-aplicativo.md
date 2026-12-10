@@ -33,10 +33,11 @@ Abra o endereço completo impresso no terminal. A entrada vale uma vez e cria um
 
 O aplicativo começa em HTTP no loopback. Ao conectar, o navegador abre `https://localhost:8443` para o login e depois `https://localhost:9443` para o retorno. Os dois certificados são assinados pela autoridade certificadora (AC) gerada nesta cópia do repositório. Se o navegador não reconhecer a AC, pode mostrar “Sua conexão não é particular” nas duas etapas.
 
-No macOS, para usar o Safari com a AC desta demonstração, abra outro terminal **na pasta em que iniciou o aplicativo**. Com a demonstração em execução, confirme primeiro que os certificados de ambos os serviços correspondem à AC local:
+No macOS, para usar o Safari com a AC desta demonstração, copie o caminho absoluto impresso depois de `Certificado da AC local para o navegador:`. Em outro terminal, substitua o caminho de exemplo abaixo pelo que copiou. Guarde a impressão digital SHA-256 para identificar o certificado depois. Com a demonstração em execução, confira se os dois serviços usam certificados assinados por essa AC:
 
 ```sh
-AC="$PWD/ambiente-local/gerado/pki/ca.crt"
+AC="/caminho/impresso/no/terminal/ca.crt"
+openssl x509 -in "$AC" -noout -fingerprint -sha256
 curl --noproxy '*' --cacert "$AC" -sS -o /dev/null https://localhost:8443/.well-known/oauth-authorization-server &&
 curl --noproxy '*' --cacert "$AC" -sS -o /dev/null https://localhost:9443/
 ```
@@ -48,7 +49,15 @@ security add-trusted-cert -r trustRoot -p ssl -s localhost \
   -k "$HOME/Library/Keychains/login.keychain-db" "$AC"
 ```
 
-Reabra o navegador. Para retirar a confiança depois do teste, antes de gerar outra AC, execute `security remove-trusted-cert "$AC"`. Se usa um navegador com armazenamento de certificados próprio, importe apenas o `ca.crt` da execução como autoridade em um perfil exclusivo de testes e remova-o ao terminar. Não importe `ca.key`. Se mudar de cópia do repositório ou recriar o ambiente, confira novamente o caminho impresso no terminal.
+Reabra o navegador. Para retirar a confiança depois do teste, substitua o caminho abaixo pelo do mesmo certificado. Faça isso antes de gerar outra AC:
+
+```sh
+security remove-trusted-cert "/caminho/impresso/no/terminal/ca.crt"
+```
+
+Esse comando remove a configuração de confiança. Se o certificado ainda aparecer no chaveiro de início de sessão, ou se o arquivo já tiver sido substituído, localize o certificado antigo no **Acesso às Chaves**, confira a impressão digital SHA-256 que guardou e exclua apenas esse certificado.
+
+Se usa um navegador com armazenamento de certificados próprio, importe apenas o `ca.crt` da execução como autoridade em um perfil exclusivo de testes e remova-o ao terminar. Não importe `ca.key`. Se mudar de cópia do repositório ou recriar o ambiente, confira novamente o caminho impresso no terminal.
 
 ## Conectar e ler
 
